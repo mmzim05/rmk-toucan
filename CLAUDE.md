@@ -9,9 +9,15 @@ ZMK-era tuning history). README covers layout of the repo, building and pairing.
   `keyboard/src/peripheral.rs`), dongle = RMK `dongle` relay (`dongle/`). Unlike ZMK, the dongle is not
   the split central, so the left half knows the layer and both batteries natively.
 - RMK is pinned to one git rev in both `Cargo.toml`s; keep them equal.
+- ESB firmware (`./build.sh esb`, cargo feature `esb` of `keyboard/`, bins in `keyboard/src/esb/`): the dongle
+  is the central there and holds the keymap; the halves send their state and get layer, sleep state and the
+  other half's battery back in the ACK payload. It shares `keymap.rs`, `pointing_mode.rs`, `display.rs` and
+  `trackpad.rs` with the BLE firmware through `#[path]`, so both have to build after a change to those.
 
 ## Gotchas
 
+- ESB has no BLE stack, so there is no MPSL and no RMK sleep manager: `dongle_link.rs` has its own sleep timer
+  (keep it equal to `split_central_sleep_timeout_seconds`), and the halves start the crystal themselves.
 - Why the central is Rust API: `#[register_processor]` bodies in the TOML macro run before the keymap is
   built, and `PointingProcessor` needs `&keymap` (for held mouse buttons during drags).
 - The peripheral macro ignores `add_interrupt!`, so `SPI2` is bound in a separate `bind_interrupts!`
@@ -44,3 +50,4 @@ Working on the keyboard: Sharp LCD, Pinnacle trackpad, split link, USB, dongle.
   (`TAP_MAX_STEP`). The pad stays at 100 Hz; it beats against the 7.5ms split link interval, the user
   preferred that over 200 Hz.
 - Not verified: scroll divisor (16).
+- ESB firmware: builds, protocol tests pass, never run on hardware (issue #3).

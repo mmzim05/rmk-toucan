@@ -98,3 +98,23 @@ Vial has no keymap reset that RMK supports, so reset it with a one-time build:
 The reset stores the whole default keymap, so repeat it after each later change to `keymap.rs`.
 
 If you never edited keys in Vial, no reset is needed the first time.
+
+## ESB firmware (experimental, not yet tried on hardware)
+
+A second firmware replaces Bluetooth with Nordic's Enhanced ShockBurst radio protocol, for lower latency.
+The dongle runs the keymap and is the keyboard the computer sees; both halves only send to it, so they do
+not connect to a computer directly. Design and status: [issue #3](https://github.com/mmzim05/rmk-toucan/issues/3).
+
+```sh
+./build.sh esb                  # writes firmware/esb/*.uf2
+(cd esb-link && cargo test)     # link protocol tests, on the computer
+```
+
+- All three boards need the ESB firmware, from the same `keyboard/esb.key`. `build.sh` makes that key once.
+  The `.uf2` files contain it, so do not share them.
+- The bottom line of the display shows the average time from a key to its acknowledgment, and how many
+  packets had to be sent again.
+- The keymap starts from `keymap.rs`. Vial changes are stored on the dongle, apart from the BLE firmware's
+  settings, so flashing the BLE firmware again restores everything without pairing.
+- `keyboard/src/esb/`: the firmware. `esb-link/`: the encrypted link protocol. `vendor/embassy-nrf-esb/`:
+  the radio driver, with its changes listed in `VENDORED.md`.
