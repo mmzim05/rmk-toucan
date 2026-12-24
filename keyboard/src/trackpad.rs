@@ -12,7 +12,7 @@
 //!   cursor glides after a fast lift.
 //! - For a finger circling along the pad's edge (see the `edge-ring` crate),
 //!   `PointingEvent` with REL V to scroll, or arrow keys that move the
-//!   playhead on the RESOLVE layer.
+//!   playhead on the RESOLVE layer. The ring glides after a fast lift too.
 //! - `KeyboardEvent` for the touch key at local (3, 3) = keymap (3, 9),
 //!   pressed while a finger rests on the pad.
 //!
@@ -21,7 +21,7 @@
 //! The central sends both the layer and the sleep state over the split link.
 
 use defmt::{error, info, warn};
-use edge_ring::{EdgeRing, Motion};
+use edge_ring::{EdgeRing, GLIDE_FRAME_MS, Motion};
 use embassy_time::{Duration, Instant, Timer};
 use embedded_hal::digital::OutputPin;
 use embedded_hal_async::digital::Wait;
@@ -94,7 +94,8 @@ const Z_TOUCH_KEEP: u8 = 30;
 
 /// Edge ring motion per wheel step. The left half's pointing processor divides
 /// it by RMK's default `device_scroll` divisor, 8, so one ring step is one
-/// wheel step. The ring's size and steps per turn are in the `edge-ring` crate.
+/// wheel step. The ring's size, steps per turn and glide are in the `edge-ring`
+/// crate.
 const RING_SCROLL_STEP: i32 = 8;
 
 /// Touch key position in the right half's own matrix.
@@ -382,10 +383,15 @@ impl<S: SpiBus, CS: OutputPin, DR: Wait> Runnable for Trackpad<S, CS, DR> {
                 power = wanted;
             }
 
-            let deadline = [self.gesture.touch_end_at, self.gesture.glide_at, self.gesture.release_at]
-                .into_iter()
-                .flatten()
-                .min();
+            let deadline = [
+                self.gesture.touch_end_at,
+                self.gesture.glide_at,
+                self.gesture.ring_glide_at,
+                self.gesture.release_at,
+            ]
+            .into_iter()
+            .flatten()
+            .min();
             let pad = async {
                 if power == Power::Shutdown {
                     return core::future::pending().await;
@@ -401,7 +407,13 @@ impl<S: SpiBus, CS: OutputPin, DR: Wait> Runnable for Trackpad<S, CS, DR> {
             let event = match select3(pad, layer_sub.next_event(), sleep_sub.next_event()).await {
                 Either3::First(event) => event,
                 Either3::Second(LayerChangeEvent(layer)) => {
-                    self.gesture.ring_use = self.gesture.ring_use.on_layer(layer);
+                    let ring_use = self.gesture.ring_use.on_layer(layer);
+                    if ring_use != self.gesture.ring_use {
+                        // A scroll must not glide on as playhead steps, or
+                        // the other way around
+                        self.gesture.ring_glide_at = None;
+                        self.gesture.ring_use = ring_use;
+                    }
                     match layer {
                         GAME_LAYER => in_game = true,
                         BASE_LAYER | RESOLVE_LAYER | PAD_LAYER => in_game = false,
@@ -446,6 +458,9 @@ impl<S: SpiBus, CS: OutputPin, DR: Wait> Runnable for Trackpad<S, CS, DR> {
                     if self.gesture.glide_at.is_some_and(|t| t <= now) {
                         self.gesture.on_glide_frame().await;
                     }
+                    if self.gesture.ring_glide_at.is_some_and(|t| t <= now) {
+                        self.gesture.on_ring_glide_frame().await;
+                    }
                     if self.gesture.release_at.is_some_and(|t| t <= now) {
                         self.gesture.on_release_due().await;
                     }
@@ -480,6 +495,7 @@ struct Gesture {
     touch_end_at: Option<Instant>,
     glide_at: Option<Instant>,
     ring: EdgeRing,
+    ring_glide_at: Option<Instant>,
     ring_use: RingUse,
 }
 
@@ -503,6 +519,7 @@ impl Gesture {
             touch_end_at: None,
             glide_at: None,
             ring: EdgeRing::new(),
+            ring_glide_at: None,
             ring_use: RingUse::Scroll,
         }
     }
@@ -514,6 +531,7 @@ impl Gesture {
         // First sample of a new touch: stop any glide, reset per-touch state
         if !self.touching && self.confirm_count == 0 {
             self.glide_at = None;
+            self.ring_glide_at = None;
             self.window_head = 0;
             self.window_len = 0;
             self.glide_accum_q8 = (0, 0);
@@ -550,7 +568,7 @@ impl Gesture {
         let now_ms = now.as_millis();
         let dt = now_ms.saturating_sub(self.last_sample_ms).max(1) as u32;
         self.last_sample_ms = now_ms;
-        match self.ring.on_sample(x, y) {
+        match self.ring.on_sample(x, y, dt) {
             Motion::Mouse => self.move_cursor(dx, dy, dt).await,
             Motion::Undecided | Motion::Ring(0) => {}
             Motion::Ring(steps) => {
@@ -615,6 +633,19 @@ impl Gesture {
             return;
         }
 
+        // Samples stopping well before the lift (not expected while a
+        // finger is down) slow the measured speed accordingly. One
+        // sample interval of silence is normal before the lift packet;
+        // after a timeout the silence is the timeout itself, not a hold.
+        let silent = Instant::now().as_millis().saturating_sub(self.last_sample_ms);
+        let silent = if silent >= TOUCH_TIMEOUT.as_millis() { ANIMATE_MS } else { silent };
+
+        if self.ring.on_lift(silent as u32) {
+            // A glide is not a tap, even if no step came before the lift
+            self.peak_step = self.peak_step.max(TAP_MAX_STEP + 1);
+            self.ring_glide_at = Some(Instant::now());
+        }
+
         // The last sample before lift-off is skewed as the contact patch
         // shrinks, which bends the glide direction: leave it out.
         let newest = (self.window_head + VEL_WINDOW - 1) % VEL_WINDOW;
@@ -626,12 +657,6 @@ impl Gesture {
                 .enumerate()
                 .filter(|&(i, _)| !(skip_newest && i == newest))
                 .fold((0i32, 0i32, 0u32), |(a, b, c), (_, &(dx, dy, dt))| (a + dx, b + dy, c + dt));
-            // Samples stopping well before the lift (not expected while a
-            // finger is down) slow the measured speed accordingly. One
-            // sample interval of silence is normal before the lift packet;
-            // after a timeout the silence is the timeout itself, not a hold.
-            let silent = Instant::now().as_millis().saturating_sub(self.last_sample_ms);
-            let silent = if silent >= TOUCH_TIMEOUT.as_millis() { ANIMATE_MS } else { silent };
             let sum_dt = (silent as u32 * n as u32).max(sum_dt).max(1);
             let fast = (sum_dx.unsigned_abs() + sum_dy.unsigned_abs()) * 10 > VELOCITY_THRESHOLD * sum_dt * 256;
             if fast {
@@ -685,6 +710,14 @@ impl Gesture {
             None
         };
     }
+
+    async fn on_ring_glide_frame(&mut self) {
+        self.ring_glide_at = None;
+        if let Some(steps) = self.ring.on_glide_frame() {
+            self.ring_glide_at = Some(Instant::now() + Duration::from_millis(GLIDE_FRAME_MS as u64));
+            publish_ring_steps(self.ring_use, steps).await;
+        }
+    }
 }
 
 /// Expo gain in Q8 for a step whose longer axis is `len_q8` (Q8 pad units)
@@ -699,6 +732,9 @@ async fn publish_motion(dx: i32, dy: i32) {
 
 /// Sends edge ring steps to the central, clockwise positive
 async fn publish_ring_steps(ring_use: RingUse, steps: i32) {
+    if steps == 0 {
+        return;
+    }
     match ring_use {
         RingUse::Scroll => {
             publish_axes([(Axis::H, 0), (Axis::V, steps * RING_SCROLL_STEP), (Axis::Z, 0)]).await;
