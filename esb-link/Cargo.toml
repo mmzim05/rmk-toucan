@@ -1,0 +1,15 @@
+[package]
+name = "esb-link"
+version = "0.1.0"
+description = "Encrypted link protocol between the Toucan halves and their ESB dongle"
+edition = "2024"
+license = "MIT"
+publish = false
+
+[dependencies]
+ccm = { version = "0.6", default-features = false }
+cipher = "0.5"
+heapless = "0.9"
+
+[dev-dependencies]
+aes = "0.9"
