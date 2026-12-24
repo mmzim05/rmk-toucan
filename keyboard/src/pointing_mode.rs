@@ -1,14 +1,14 @@
 //! Trackpad behavior per layer, on the central. Replaces the ZMK
 //! `glidepoint_listener` input-processor chain:
 //! - everywhere: cursor at 75% speed (`zip_xy_scaler 75 100`)
-//! - NAV (layer 4): scroll, horizontal reversed
+//! - NAV (layer 9): scroll, horizontal reversed
 //! - GAME (layer 1): trackpad off
 
 use rmk::event::{LayerChangeEvent, PointingProcessorEvent, publish_event};
 use rmk::input_device::pointing::{ALL_POINTING_DEVICES, CursorConfig, PointingMode, ScrollAxis, ScrollConfig};
 use rmk::macros::processor;
 
-const NAV: u8 = 4;
+const NAV: u8 = 9;
 const GAME: u8 = 1;
 
 /// Trackpad motion is in 1/1024ths of the pad per axis.

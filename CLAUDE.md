@@ -21,6 +21,8 @@ ZMK-era tuning history). README covers layout of the repo, building and pairing.
   `central.rs`.
 - Layer indices are repeated outside the keymap: `pointing_mode.rs` (NAV, GAME), `trackpad.rs` (BASE, GAME,
   PAD; the right half has no keymap) and `LAYER_NAMES` in `display.rs`. Update all of them when layers move.
+- Layers used by other layers (PAD, NUM, NAV) stay at the last indices: the highest active layer wins, so a
+  layer key only works towards a higher index. New layers go into the empty slots before PAD.
 - Extra event subscribers must be declared: the pointing-mode controller and the trackpad (GAME shutdown, sleep
   mode) are the extra `[event.layer_change]`/`[event.sleep_state]` subs.
 - Building needs a C compiler for `p256-cortex-m4-sys`. This machine has no `arm-none-eabi-gcc` (installing

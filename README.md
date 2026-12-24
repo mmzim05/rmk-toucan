@@ -14,8 +14,9 @@ The left half can also connect to a host directly over BLE (5 profiles) or USB.
 
 ## What's where
 
-- `keyboard/src/keymap.rs`: keymap, tap-hold profiles, combos (the ZMK keymap's layers, GAME moved up: BASE,
-  GAME, PAD, NUM, NAV; 5-9 empty for Vial).
+- `keyboard/src/keymap.rs`: keymap, tap-hold profiles, combos (converted from the ZMK keymap): 0 BASE, 1 GAME,
+  2-6 empty for Vial, 7 PAD, 8 NUM, 9 NAV. Layers that other layers use come last, because a held layer
+  only covers the layers below it.
 - `keyboard/src/central.rs`: left half, written with RMK's Rust API.
 - `keyboard/src/peripheral.rs` + `keyboard/keyboard.toml`: right half, generated from the TOML.
 - `keyboard/src/trackpad.rs`: Cirque Pinnacle driver and the gesture logic from `zmk-input-gestures`
@@ -57,3 +58,21 @@ without the SoftDevice reservation (`board: xiao_ble//zmk`), see
 ## Live keymap edits
 
 Vial works over USB, BLE, or through the dongle. To unlock it, hold the left G key (row 1, col 5) when Vial asks.
+
+### After flashing a changed default keymap
+
+Flash both halves when layers move: the right half has the layer indices built in for the trackpad.
+
+Vial edits are stored per key and per combo on the left half, survive a flash and win over the new default.
+An edit made before the layers moved stays at its old index, and its layer keys point to the old layers.
+Vial has no keymap reset that RMK supports, so reset it with a one-time build:
+
+1. Write down the Vial edits you want to keep (or save them with Vial's File > Save current layout). Do not
+   load a file saved before the layers moved: it brings the old layer order back.
+2. In `keyboard/src/central.rs`, add `clear_layout: true,` to `StorageConfig`, run `./build.sh` and flash the
+   left half. On boot it replaces the stored keymap, combos and macros with the defaults. BLE pairings stay.
+3. Remove the line, build and flash the left half again. Otherwise every boot discards your Vial edits.
+
+The reset stores the whole default keymap, so repeat it after each later change to `keymap.rs`.
+
+If you never edited keys in Vial, no reset is needed the first time.

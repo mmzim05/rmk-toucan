@@ -16,6 +16,8 @@ use rmk::display::{DisplayDriver, DisplayRenderer, RenderContext};
 use rmk::heapless::String;
 use rmk::types::battery::BatteryStatus;
 
+use crate::keymap::NUM_LAYER;
+
 const WIDTH: usize = 144;
 const HEIGHT: usize = 168;
 const LINE_BYTES: usize = WIDTH / 8;
@@ -136,8 +138,8 @@ impl<S, CS> DrawTarget for SharpLcd<S, CS> {
     }
 }
 
-/// Layer names, by keymap index.
-const LAYER_NAMES: [&str; 5] = ["BASE", "GAME", "PAD", "NUM", "NAV"];
+/// Layer names, by keymap index. The empty layers show their number.
+const LAYER_NAMES: [&str; NUM_LAYER] = ["BASE", "GAME", "2", "3", "4", "5", "6", "PAD", "NUM", "NAV"];
 
 /// Left and right battery side by side on top, the active layer below.
 #[derive(Default)]
@@ -174,14 +176,7 @@ impl DisplayRenderer<BinaryColor> for StatusRenderer {
         .into_styled(PrimitiveStyle::with_fill(BinaryColor::On))
         .draw(d)
         .ok();
-        let mut number: String<4> = String::new();
-        let name = match LAYER_NAMES.get(ctx.layer as usize) {
-            Some(name) => *name,
-            None => {
-                write!(number, "{}", ctx.layer).ok();
-                number.as_str()
-            }
-        };
+        let name = LAYER_NAMES.get(ctx.layer as usize).copied().unwrap_or("?");
         let inverted = MonoTextStyle::new(&FONT_10X20, BinaryColor::Off);
         Text::with_alignment(name, Point::new(72, 136), inverted, Alignment::Center)
             .draw(d)

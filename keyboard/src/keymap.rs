@@ -51,22 +51,30 @@ pub const fn default_keymap() -> [[[KeyAction; COL]; ROW]; NUM_LAYER] {
     [
         // BASE
         [
-            [ltp!(2, Escape, BAL), k!(B), k!(L), k!(D), k!(C), k!(V), k!(J), k!(Y), k!(O), k!(U), k!(Comma), k!(Backslash)],
+            [ltp!(7, Escape, BAL), k!(B), k!(L), k!(D), k!(C), k!(V), k!(J), k!(Y), k!(O), k!(U), k!(Comma), k!(Backslash)],
             [k!(LCtrl), k!(N), k!(R), k!(T), k!(S), k!(G), k!(P), k!(H), k!(A), k!(E), k!(I), k!(Minus)],
             [k!(LAlt), k!(X), k!(Q), k!(M), k!(W), k!(Z), k!(K), k!(F), k!(Quote), k!(Semicolon), k!(Dot), k!(Slash)],
-            [NO, NO, NO, k!(Backspace), k!(LShift), thp!(Delete, LGui, HP), lt!(4, Enter), lt!(3, Space), k!(Tab), ltp!(2, MouseBtn1, TP), NO, NO],
+            [NO, NO, NO, k!(Backspace), k!(LShift), thp!(Delete, LGui, HP), lt!(9, Enter), lt!(8, Space), k!(Tab), ltp!(7, MouseBtn1, TP), NO, NO],
         ],
         // GAME: trackpad off (see pointing_mode.rs), touch key does nothing
         [
             [k!(Escape), k!(B), k!(L), k!(D), k!(C), k!(V), k!(J), k!(Y), k!(O), k!(U), k!(Comma), k!(Backslash)],
             [k!(LCtrl), k!(N), k!(R), k!(T), k!(S), k!(G), k!(P), k!(H), k!(A), k!(E), k!(I), k!(Minus)],
             [k!(LAlt), k!(X), k!(Q), k!(M), k!(W), k!(Z), k!(K), k!(F), k!(Quote), k!(Semicolon), k!(Dot), k!(Slash)],
-            [NO, NO, NO, k!(LShift), k!(Space), k!(Tab), lt!(4, Enter), lt!(3, Space), k!(Tab), NO, NO, NO],
+            [NO, NO, NO, k!(LShift), k!(Space), k!(Tab), lt!(9, Enter), lt!(8, Space), k!(Tab), NO, NO, NO],
         ],
+        // 2-6: empty, for Vial
+        EMPTY,
+        EMPTY,
+        EMPTY,
+        EMPTY,
+        EMPTY,
+        // The layers other layers use come last: a held layer only covers the
+        // layers below it, so a layer key must point to a higher index.
         // PAD
         [
             [__, wm!(Kc1, Mods::LGUI), wm!(Kc2, Mods::LGUI), wm!(Kc3, Mods::LGUI), wm!(Kc4, Mods::LGUI), wm!(Kc5, Mods::LGUI), wm!(Kc6, Mods::LGUI), wm!(Kc7, Mods::LGUI), wm!(Kc8, Mods::LGUI), wm!(Kc9, Mods::LGUI), wm!(Kc0, Mods::LGUI), __],
-            [__, mo!(4), k!(MouseBtn3), k!(MouseBtn2), k!(MouseBtn1), __, k!(MouseBtn1), k!(MouseBtn2), k!(MouseBtn3), __, __, __],
+            [__, mo!(9), k!(MouseBtn3), k!(MouseBtn2), k!(MouseBtn1), __, k!(MouseBtn1), k!(MouseBtn2), k!(MouseBtn3), __, __, __],
             [__, __, __, __, __, __, k!(MouseBtn1), k!(MouseBtn2), k!(MouseBtn3), __, __, __],
             [NO, NO, NO, __, __, __, __, __, __, __, NO, NO],
         ],
@@ -86,11 +94,5 @@ pub const fn default_keymap() -> [[[KeyAction; COL]; ROW]; NUM_LAYER] {
             [k!(F1), k!(F2), k!(F3), k!(F4), k!(F5), k!(F6), k!(F7), k!(F8), k!(F9), k!(F10), k!(F11), k!(F12)],
             [NO, NO, NO, k!(LAlt), k!(LShift), k!(LGui), __, __, __, __, NO, NO],
         ],
-        // 5-9: empty, for Vial
-        EMPTY,
-        EMPTY,
-        EMPTY,
-        EMPTY,
-        EMPTY,
     ]
 }

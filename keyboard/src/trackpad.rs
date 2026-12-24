@@ -68,7 +68,7 @@ const EXPO_MAX_Q8: i32 = 410; // 1.6x
 /// is left out when there are enough (see `on_touch_end`).
 const VEL_WINDOW: usize = 5;
 
-/// Taps on the touch key click (keymap: `ltp!(2, MouseBtn1, TP)`, tapped
+/// Taps on the touch key click (keymap: `ltp!(7, MouseBtn1, TP)`, tapped
 /// under 150ms). A touch whose fastest step (longer axis, pad units per
 /// sample) went over this is a swipe, not a tap: its release is held back
 /// to `SWIPE_RELEASE_AFTER` past the press, so the keymap sees a hold of
@@ -98,7 +98,7 @@ const POINTING_DEVICE_ID: u8 = 0;
 // are held on top of either, so they leave it as it is.
 const BASE_LAYER: u8 = 0;
 const GAME_LAYER: u8 = 1;
-const PAD_LAYER: u8 = 2;
+const PAD_LAYER: u8 = 7;
 
 // --- Pinnacle registers ---
 
