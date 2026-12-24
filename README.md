@@ -92,7 +92,9 @@ Put a finger on the outer edge of the trackpad and circle along it, clockwise to
 | GAME | Pad off |
 
 A touch that starts in the middle stays a mouse when it reaches the edge, and one that starts on the edge and moves
-inward is a mouse too. The ring width and steps per turn are constants at the top of `edge-ring/src/lib.rs`.
+inward is a mouse too. Lift the finger while circling and the ring keeps stepping and slows down; touch the pad to stop
+it. Slow circling stops at the lift. The ring width, steps per turn and glide are constants at the top of
+`edge-ring/src/lib.rs`.
 
 ## Live keymap edits
 
