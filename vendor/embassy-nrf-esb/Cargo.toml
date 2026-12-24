@@ -1,0 +1,29 @@
+[package]
+name = "embassy-nrf-esb"
+version = "0.1.0"
+edition = "2024"
+description = "Pure Rust ESB (Enhanced ShockBurst) implementation for nRF52, built on Embassy async"
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/Raymond8196/embassy-nrf-esb"
+publish = false
+
+# Its own workspace, so its tests run without the firmware crates
+[workspace]
+
+[dependencies]
+embassy-nrf = { version = "0.11", features = ["unstable-pac"] }
+embassy-sync = "0.8"
+cortex-m = { version = "0.7", default-features = false }
+defmt = { version = "1", optional = true }
+
+[target.'cfg(not(target_os = "none"))'.dev-dependencies]
+critical-section = { version = "1", features = ["std"] }
+
+[features]
+nrf52840 = ["embassy-nrf/nrf52840"]
+defmt = ["dep:defmt", "embassy-nrf/defmt"]
+
+# Code for features this copy leaves out stays in the files, so they can be
+# compared with upstream
+[lints.rust]
+unexpected_cfgs = { level = "allow" }
