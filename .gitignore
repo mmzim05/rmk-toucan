@@ -1,2 +1,4 @@
 target/
 firmware/
+# Encrypts the ESB link, made by build.sh
+keyboard/esb.key

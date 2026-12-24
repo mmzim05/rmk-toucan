@@ -25,6 +25,10 @@ fn main() {
     println!("cargo:rerun-if-changed=vial.json");
     generate_vial_config();
 
+    if env::var_os("CARGO_FEATURE_ESB").is_some() {
+        generate_link_key();
+    }
+
     // Put `memory.x` in our output directory and ensure it's
     // on the linker search path.
     let out = &PathBuf::from(env::var_os("OUT_DIR").unwrap());
@@ -52,6 +56,19 @@ fn main() {
 
     // Set the extra linker script from defmt
     println!("cargo:rustc-link-arg=-Tdefmt.x");
+}
+
+/// Turns `esb.key`, made by build.sh, into a constant for the ESB firmware.
+fn generate_link_key() {
+    println!("cargo:rerun-if-changed=esb.key");
+    let hex = fs::read_to_string("esb.key").expect("Cannot read esb.key, build with ./build.sh esb");
+    let key = u128::from_str_radix(hex.trim(), 16).expect("esb.key is not a hexadecimal number");
+    let out_file = Path::new(&env::var_os("OUT_DIR").unwrap()).join("link_key.rs");
+    let declaration = format!(
+        "/// Encrypts the link, the same on all three boards.\npub const LINK_KEY: esb_link::LinkKey = {:?};\n",
+        key.to_be_bytes()
+    );
+    fs::write(out_file, declaration).unwrap();
 }
 
 fn generate_vial_config() {

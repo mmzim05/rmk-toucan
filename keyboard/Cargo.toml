@@ -11,20 +11,55 @@ license = "MIT"
 [[bin]]
 name = "central"
 path = "src/central.rs"
+required-features = ["ble"]
 test = false
 bench = false
 
 [[bin]]
 name = "peripheral"
 path = "src/peripheral.rs"
+required-features = ["ble"]
 test = false
 bench = false
 
+# The ESB firmware (experimental): the dongle holds the keymap, both halves
+# only send to it.
+[[bin]]
+name = "esb_left"
+path = "src/esb/left.rs"
+required-features = ["esb"]
+test = false
+bench = false
+
+[[bin]]
+name = "esb_right"
+path = "src/esb/right.rs"
+required-features = ["esb"]
+test = false
+bench = false
+
+[[bin]]
+name = "esb_dongle"
+path = "src/esb/dongle.rs"
+required-features = ["esb"]
+test = false
+bench = false
+
+# Pick one: they use the radio in different ways
+[features]
+default = ["ble"]
+ble = ["rmk/nrf52840_ble", "rmk/dongle", "dep:nrf-mpsl", "dep:nrf-sdc", "dep:bt-hci"]
+esb = [
+    "rmk/nrf52840",
+    "cortex-m/critical-section-single-core",
+    "dep:embassy-nrf-esb",
+    "dep:embassy-sync",
+    "dep:esb-link",
+]
+
 [dependencies]
 rmk = { git = "https://github.com/rmk-rs/rmk", rev = "6c89c4ba16b8000dca765962b6e18341de76cb2e", features = [
-    "nrf52840_ble",
     "split",
-    "dongle",
     "display",
     "async_matrix",
     "adafruit_bl",
@@ -45,15 +80,18 @@ nrf-mpsl = { git = "https://github.com/alexmoon/nrf-sdc", rev = "9cf87fa7883b89b
     "defmt",
     "critical-section-impl",
     "nrf52840",
-] }
+], optional = true }
 nrf-sdc = { git = "https://github.com/alexmoon/nrf-sdc", rev = "9cf87fa7883b89b2d4dc7cd94864da7927bd858c", features = [
     "defmt",
     "peripheral",
     "central",
     "nrf52840",
-] }
+], optional = true }
 
-bt-hci = { version = "0.11", features = ["defmt"] }
+bt-hci = { version = "0.11", features = ["defmt"], optional = true }
+embassy-nrf-esb = { path = "../vendor/embassy-nrf-esb", features = ["nrf52840", "defmt"], optional = true }
+embassy-sync = { version = "0.8", optional = true }
+esb-link = { path = "../esb-link", optional = true }
 cortex-m = "0.7.7"
 cortex-m-rt = "0.7.5"
 defmt = "1"

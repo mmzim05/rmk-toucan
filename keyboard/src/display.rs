@@ -206,9 +206,20 @@ fn draw_sleep_screen<D: DrawTarget<Color = BinaryColor>>(d: &mut D) {
         .ok();
 }
 
+/// Link to the dongle: average time from a key to its acknowledgment, and the
+/// share of packets that had to be sent again.
+#[cfg(feature = "esb")]
+fn write_connection_mode(out: &mut String<16>) {
+    match crate::half_link::LINK_STATS.read() {
+        Some((latency_us, retries)) => write!(out, "LINK {latency_us}us {retries}%").ok(),
+        None => write!(out, "NO DONGLE").ok(),
+    };
+}
+
 /// Where keys go: "USB", "BT 1".."BT 5", or "DONGLE". While no host is
 /// connected, the profile it is trying to reach plus "WAITING". The status is
 /// read on each render (every second), so no extra event subscriber is needed.
+#[cfg(feature = "ble")]
 fn write_connection_mode(out: &mut String<16>) {
     use rmk::types::ble::BleState;
     use rmk::types::connection::ConnectionType;
