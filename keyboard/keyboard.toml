@@ -34,15 +34,16 @@ map = """
 """
 
 [keymap]
-layers = 5
+layers = 10
 
 [rmk]
 ble_profiles_num = 5
 split_peripherals_num = 1
 # ZMK's default debounce
 debounce_time = 5
-# Slow the BLE links down after 10 minutes without key or trackpad activity
-split_central_sleep_timeout_seconds = 600
+# Sleep after 3 minutes without key or trackpad activity: slower BLE links,
+# sleep screen, trackpad in its low-power mode
+split_central_sleep_timeout_seconds = 180
 
 [ble]
 enabled = true
@@ -50,7 +51,12 @@ enabled = true
 default_tx_power = 8
 
 [event.layer_change]
-# +1 over the default for the pointing mode controller (src/pointing_mode.rs)
+# +2 over the default: the pointing mode controller (src/pointing_mode.rs) and
+# the trackpad, which shuts down on GAME (src/trackpad.rs)
+subs = 3
+
+[event.sleep_state]
+# +1 over the default for the trackpad's sleep mode (src/trackpad.rs)
 subs = 2
 
 [split]

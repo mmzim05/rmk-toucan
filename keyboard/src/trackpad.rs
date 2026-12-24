@@ -12,6 +12,10 @@
 //!   cursor glides after a fast lift.
 //! - `KeyboardEvent` for the touch key at local (3, 3) = keymap (3, 9),
 //!   pressed while a finger rests on the pad.
+//!
+//! Power: the pad shuts down on the GAME layer, and uses the Pinnacle's own
+//! sleep mode (slower sampling, wakes on touch) while the keyboard sleeps.
+//! The central sends both the layer and the sleep state over the split link.
 
 use defmt::{error, info, warn};
 use embassy_time::{Duration, Instant, Timer};
@@ -19,8 +23,11 @@ use embedded_hal::digital::OutputPin;
 use embedded_hal_async::digital::Wait;
 use embedded_hal_async::spi::SpiBus;
 use rmk::core_traits::Runnable;
-use rmk::embassy_futures::select::{Either, select};
-use rmk::event::{Axis, AxisEvent, AxisValType, KeyboardEvent, PointingEvent, publish_event_async};
+use rmk::embassy_futures::select::{Either, Either3, select, select3};
+use rmk::event::{
+    Axis, AxisEvent, AxisValType, EventSubscriber, KeyboardEvent, LayerChangeEvent, PointingEvent, SleepStateEvent,
+    SubscribableEvent, publish_event_async,
+};
 
 // --- Gesture tuning, from `periph_gesture` in toucan_right.overlay. The pad
 // samples at its 100 Hz default.
@@ -61,7 +68,7 @@ const EXPO_MAX_Q8: i32 = 410; // 1.6x
 /// is left out when there are enough (see `on_touch_end`).
 const VEL_WINDOW: usize = 5;
 
-/// Taps on the touch key click (keymap: `ltp!(1, MouseBtn1, TP)`, tapped
+/// Taps on the touch key click (keymap: `ltp!(2, MouseBtn1, TP)`, tapped
 /// under 150ms). A touch whose fastest step (longer axis, pad units per
 /// sample) went over this is a swipe, not a tap: its release is held back
 /// to `SWIPE_RELEASE_AFTER` past the press, so the keymap sees a hold of
@@ -77,14 +84,21 @@ const SWIPE_RELEASE_AFTER: Duration = Duration::from_millis(180);
 /// Hovering still moves the cursor: raise `Z_TOUCH_START`, or `Z_TOUCH_KEEP`
 /// if it happens after lifting. Light touches missed or drags breaking up:
 /// lower them.
-const Z_TOUCH_START: u8 = 16;
-const Z_TOUCH_KEEP: u8 = 4;
+const Z_TOUCH_START: u8 = 35;
+const Z_TOUCH_KEEP: u8 = 30;
 
 /// Touch key position in the right half's own matrix.
 const TOUCH_KEY_ROW: u8 = 3;
 const TOUCH_KEY_COL: u8 = 3;
 
 const POINTING_DEVICE_ID: u8 = 0;
+
+// Layer indices, from the keymap in keymap.rs. Entering GAME shuts the pad
+// down; BASE and PAD (only reachable from BASE) turn it back on. NUM and NAV
+// are held on top of either, so they leave it as it is.
+const BASE_LAYER: u8 = 0;
+const GAME_LAYER: u8 = 1;
+const PAD_LAYER: u8 = 2;
 
 // --- Pinnacle registers ---
 
@@ -98,6 +112,8 @@ const STATUS1: u8 = 0x02;
 const STATUS1_SW_DR: u8 = 1 << 2;
 const SYS_CFG: u8 = 0x03;
 const SYS_CFG_RESET: u8 = 1 << 0;
+const SYS_CFG_SHUTDOWN: u8 = 1 << 1;
+const SYS_CFG_SLEEP: u8 = 1 << 2;
 const FEED_CFG1: u8 = 0x04;
 const FEED_CFG1_EN_FEED: u8 = 1 << 0;
 const FEED_CFG1_ABS_MODE: u8 = 1 << 1;
@@ -236,6 +252,24 @@ impl<S: SpiBus, CS: OutputPin, DR: Wait> Trackpad<S, CS, DR> {
         self.write_reg(STATUS1, 0).await
     }
 
+    /// Switches the pad between power states. Leaving shutdown runs the full
+    /// init again (reset and recalibration), as at boot.
+    async fn set_power(&mut self, from: Power, to: Power) -> Result<(), S::Error> {
+        if to == Power::Shutdown {
+            self.gesture.stop().await;
+        }
+        if from == Power::Shutdown {
+            self.write_reg(SYS_CFG, 0).await?;
+            self.init().await?;
+        }
+        let cfg = match to {
+            Power::Active => 0,
+            Power::Sleep => SYS_CFG_SLEEP,
+            Power::Shutdown => SYS_CFG_SHUTDOWN,
+        };
+        self.write_reg(SYS_CFG, cfg).await
+    }
+
     /// Reads one absolute sample and clears data-ready.
     async fn read_sample(&mut self) -> Result<Sample, S::Error> {
         if self.read_reg(STATUS1).await? & STATUS1_SW_DR == 0 {
@@ -257,6 +291,17 @@ impl<S: SpiBus, CS: OutputPin, DR: Wait> Trackpad<S, CS, DR> {
     }
 }
 
+#[derive(Clone, Copy, PartialEq)]
+enum Power {
+    /// Normal 100 Hz sampling
+    Active,
+    /// The Pinnacle's sleep mode: it samples slower after a few seconds
+    /// without a touch, and wakes on touch
+    Sleep,
+    /// Off, until the pad is set up again
+    Shutdown,
+}
+
 enum Sample {
     /// Finger down at this scaled position, with touch strength Z
     Touch(i32, i32, u8),
@@ -274,18 +319,62 @@ impl<S: SpiBus, CS: OutputPin, DR: Wait> Runnable for Trackpad<S, CS, DR> {
             Timer::after_secs(1).await;
         }
 
+        let mut layer_sub = LayerChangeEvent::subscriber();
+        let mut sleep_sub = SleepStateEvent::subscriber();
+        let mut in_game = false;
+        let mut sleeping = false;
+        let mut power = Power::Active;
+
         loop {
+            let wanted = if in_game {
+                Power::Shutdown
+            } else if sleeping {
+                Power::Sleep
+            } else {
+                Power::Active
+            };
+            if wanted != power {
+                if self.set_power(power, wanted).await.is_err() {
+                    error!("pinnacle: power change failed, retrying");
+                    Timer::after_millis(100).await;
+                    continue;
+                }
+                info!("pinnacle: power {}", wanted as u8);
+                power = wanted;
+            }
+
             let deadline = [self.gesture.touch_end_at, self.gesture.glide_at, self.gesture.release_at]
                 .into_iter()
                 .flatten()
                 .min();
-            let timer = async {
-                match deadline {
-                    Some(t) => Timer::at(t).await,
-                    None => core::future::pending().await,
+            let pad = async {
+                if power == Power::Shutdown {
+                    return core::future::pending().await;
+                }
+                let timer = async {
+                    match deadline {
+                        Some(t) => Timer::at(t).await,
+                        None => core::future::pending().await,
+                    }
+                };
+                select(self.dr.wait_for_high(), timer).await
+            };
+            let event = match select3(pad, layer_sub.next_event(), sleep_sub.next_event()).await {
+                Either3::First(event) => event,
+                Either3::Second(LayerChangeEvent(layer)) => {
+                    match layer {
+                        GAME_LAYER => in_game = true,
+                        BASE_LAYER | PAD_LAYER => in_game = false,
+                        _ => {}
+                    }
+                    continue;
+                }
+                Either3::Third(SleepStateEvent(asleep)) => {
+                    sleeping = asleep;
+                    continue;
                 }
             };
-            match select(self.dr.wait_for_high(), timer).await {
+            match event {
                 Either::First(_) => match self.read_sample().await {
                     Ok(Sample::Touch(x, y, z)) => {
                         let in_touch = self.gesture.touch_end_at.is_some();
@@ -444,6 +533,15 @@ impl Gesture {
                 publish_event_async(KeyboardEvent::key(TOUCH_KEY_ROW, TOUCH_KEY_COL, true)).await;
             }
         }
+    }
+
+    /// Drops the current touch and glide, releasing the touch key if it is
+    /// down, before the pad shuts off.
+    async fn stop(&mut self) {
+        if self.touching || self.release_at.is_some() {
+            publish_event_async(KeyboardEvent::key(TOUCH_KEY_ROW, TOUCH_KEY_COL, false)).await;
+        }
+        *self = Self::new();
     }
 
     async fn on_touch_end(&mut self) {

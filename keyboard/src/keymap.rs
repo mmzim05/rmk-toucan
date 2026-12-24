@@ -12,7 +12,7 @@ use rmk::{a, k, lt, ltp, mo, shifted, thp, to, user, wm};
 
 pub const ROW: usize = 4;
 pub const COL: usize = 12;
-pub const NUM_LAYER: usize = 5;
+pub const NUM_LAYER: usize = 10;
 
 // Tap-hold profiles, by index into `MorsesConfig::profiles`
 /// ZMK "balanced" flavor, 200ms
@@ -24,8 +24,10 @@ const TP: u8 = 2;
 
 pub fn behavior_config() -> BehaviorConfig {
     let mut config = BehaviorConfig::default();
-    // Plain `lt!` keys behave like ZMK's default &lt: tap-preferred, 200ms
-    config.morse.default_profile = MorseProfile::new(None, Some(MorseMode::Normal), Some(200), Some(200));
+    // Plain `lt!` keys: layer when held past 150ms, or when another key is
+    // pressed and released while held (permissive hold). A roll (the other
+    // key released after this one) stays a tap.
+    config.morse.default_profile = MorseProfile::new(None, Some(MorseMode::PermissiveHold), Some(150), Some(200));
     let profiles = [
         MorseProfile::new(None, Some(MorseMode::PermissiveHold), Some(200), None),
         MorseProfile::new(None, Some(MorseMode::HoldOnOtherPress), Some(300), None)
@@ -35,28 +37,36 @@ pub fn behavior_config() -> BehaviorConfig {
     config.morse.profiles = Vec::from_slice(&profiles).unwrap();
 
     // ZMK combos GAME (positions 3 13 14 16) and TYPE (positions 19-22)
-    config.combo.combos[0] = Some(Combo::new(ComboConfig::new([k!(D), k!(N), k!(R), k!(S)], to!(4), None)));
+    config.combo.combos[0] = Some(Combo::new(ComboConfig::new([k!(D), k!(N), k!(R), k!(S)], to!(1), None)));
     config.combo.combos[1] = Some(Combo::new(ComboConfig::new([k!(A), k!(H), k!(E), k!(I)], to!(0), None)));
     config
 }
 
 const NO: KeyAction = a!(No);
 const __: KeyAction = a!(Transparent);
+const EMPTY: [[KeyAction; COL]; ROW] = [[__; COL]; ROW];
 
 #[rustfmt::skip]
 pub const fn default_keymap() -> [[[KeyAction; COL]; ROW]; NUM_LAYER] {
     [
         // BASE
         [
-            [ltp!(1, Escape, BAL), k!(B), k!(L), k!(D), k!(C), k!(V), k!(J), k!(Y), k!(O), k!(U), k!(Comma), k!(Backslash)],
+            [ltp!(2, Escape, BAL), k!(B), k!(L), k!(D), k!(C), k!(V), k!(J), k!(Y), k!(O), k!(U), k!(Comma), k!(Backslash)],
             [k!(LCtrl), k!(N), k!(R), k!(T), k!(S), k!(G), k!(P), k!(H), k!(A), k!(E), k!(I), k!(Minus)],
             [k!(LAlt), k!(X), k!(Q), k!(M), k!(W), k!(Z), k!(K), k!(F), k!(Quote), k!(Semicolon), k!(Dot), k!(Slash)],
-            [NO, NO, NO, k!(Backspace), k!(LShift), thp!(Delete, LGui, HP), lt!(3, Enter), lt!(2, Space), k!(Tab), ltp!(1, MouseBtn1, TP), NO, NO],
+            [NO, NO, NO, k!(Backspace), k!(LShift), thp!(Delete, LGui, HP), lt!(4, Enter), lt!(3, Space), k!(Tab), ltp!(2, MouseBtn1, TP), NO, NO],
+        ],
+        // GAME: trackpad off (see pointing_mode.rs), touch key does nothing
+        [
+            [k!(Escape), k!(B), k!(L), k!(D), k!(C), k!(V), k!(J), k!(Y), k!(O), k!(U), k!(Comma), k!(Backslash)],
+            [k!(LCtrl), k!(N), k!(R), k!(T), k!(S), k!(G), k!(P), k!(H), k!(A), k!(E), k!(I), k!(Minus)],
+            [k!(LAlt), k!(X), k!(Q), k!(M), k!(W), k!(Z), k!(K), k!(F), k!(Quote), k!(Semicolon), k!(Dot), k!(Slash)],
+            [NO, NO, NO, k!(LShift), k!(Space), k!(Tab), lt!(4, Enter), lt!(3, Space), k!(Tab), NO, NO, NO],
         ],
         // PAD
         [
             [__, wm!(Kc1, Mods::LGUI), wm!(Kc2, Mods::LGUI), wm!(Kc3, Mods::LGUI), wm!(Kc4, Mods::LGUI), wm!(Kc5, Mods::LGUI), wm!(Kc6, Mods::LGUI), wm!(Kc7, Mods::LGUI), wm!(Kc8, Mods::LGUI), wm!(Kc9, Mods::LGUI), wm!(Kc0, Mods::LGUI), __],
-            [__, mo!(3), k!(MouseBtn3), k!(MouseBtn2), k!(MouseBtn1), __, k!(MouseBtn1), k!(MouseBtn2), k!(MouseBtn3), __, __, __],
+            [__, mo!(4), k!(MouseBtn3), k!(MouseBtn2), k!(MouseBtn1), __, k!(MouseBtn1), k!(MouseBtn2), k!(MouseBtn3), __, __, __],
             [__, __, __, __, __, __, k!(MouseBtn1), k!(MouseBtn2), k!(MouseBtn3), __, __, __],
             [NO, NO, NO, __, __, __, __, __, __, __, NO, NO],
         ],
@@ -76,12 +86,11 @@ pub const fn default_keymap() -> [[[KeyAction; COL]; ROW]; NUM_LAYER] {
             [k!(F1), k!(F2), k!(F3), k!(F4), k!(F5), k!(F6), k!(F7), k!(F8), k!(F9), k!(F10), k!(F11), k!(F12)],
             [NO, NO, NO, k!(LAlt), k!(LShift), k!(LGui), __, __, __, __, NO, NO],
         ],
-        // GAME: trackpad off (see pointing_mode.rs), touch key does nothing
-        [
-            [k!(Escape), k!(B), k!(L), k!(D), k!(C), k!(V), k!(J), k!(Y), k!(O), k!(U), k!(Comma), k!(Backslash)],
-            [k!(LCtrl), k!(N), k!(R), k!(T), k!(S), k!(G), k!(P), k!(H), k!(A), k!(E), k!(I), k!(Minus)],
-            [k!(LAlt), k!(X), k!(Q), k!(M), k!(W), k!(Z), k!(K), k!(F), k!(Quote), k!(Semicolon), k!(Dot), k!(Slash)],
-            [NO, NO, NO, k!(Left), k!(Space), k!(Right), lt!(2, Enter), lt!(2, Space), k!(Tab), NO, NO, NO],
-        ],
+        // 5-9: empty, for Vial
+        EMPTY,
+        EMPTY,
+        EMPTY,
+        EMPTY,
+        EMPTY,
     ]
 }

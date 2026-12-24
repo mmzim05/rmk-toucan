@@ -137,7 +137,7 @@ impl<S, CS> DrawTarget for SharpLcd<S, CS> {
 }
 
 /// Layer names, by keymap index.
-const LAYER_NAMES: [&str; 5] = ["BASE", "PAD", "NUM", "NAV", "GAME"];
+const LAYER_NAMES: [&str; 5] = ["BASE", "GAME", "PAD", "NUM", "NAV"];
 
 /// Left and right battery side by side on top, the active layer below.
 #[derive(Default)]
@@ -146,6 +146,10 @@ pub struct StatusRenderer;
 impl DisplayRenderer<BinaryColor> for StatusRenderer {
     fn render<D: DrawTarget<Color = BinaryColor>>(&mut self, ctx: &RenderContext, d: &mut D) {
         d.clear(BinaryColor::Off).ok();
+        if ctx.sleeping {
+            draw_sleep_screen(d);
+            return;
+        }
 
         // The right half's last reading stays cached after it disconnects
         let right = if ctx.peripherals_connected[0] {
@@ -189,6 +193,22 @@ impl DisplayRenderer<BinaryColor> for StatusRenderer {
             .draw(d)
             .ok();
     }
+}
+
+/// Shown while the keyboard sleeps. RMK stops the periodic redraw then, so
+/// this stays on the panel until a key or the trackpad wakes the keyboard.
+fn draw_sleep_screen<D: DrawTarget<Color = BinaryColor>>(d: &mut D) {
+    let large = MonoTextStyle::new(&FONT_10X20, BinaryColor::On);
+    let small = MonoTextStyle::new(&FONT_6X10, BinaryColor::On);
+    Text::with_alignment("z Z z", Point::new(72, 70), large, Alignment::Center)
+        .draw(d)
+        .ok();
+    Text::with_alignment("SLEEPING", Point::new(72, 96), large, Alignment::Center)
+        .draw(d)
+        .ok();
+    Text::with_alignment("press a key to wake", Point::new(72, 120), small, Alignment::Center)
+        .draw(d)
+        .ok();
 }
 
 /// Where keys go: "USB", "BT 1".."BT 5", or "DONGLE". While no host is

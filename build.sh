@@ -11,6 +11,14 @@ cd "$(dirname "$0")"
 objcopy="$(rustc --print sysroot)/lib/rustlib/$(rustc -vV | sed -n 's/^host: //p')/bin/llvm-objcopy"
 mkdir -p firmware
 
+# Without arm-none-eabi-gcc, build the C code with clang. clang has no libc
+# headers for this target, so tools/clang-stub/string.h declares the four
+# functions the crypto code uses.
+if ! command -v arm-none-eabi-gcc >/dev/null; then
+    export CC_thumbv7em_none_eabihf=clang
+    export CFLAGS_thumbv7em_none_eabihf="-isystem $PWD/tools/clang-stub"
+fi
+
 package() { # <crate dir> <bin> <output name>
     local elf="$1/target/thumbv7em-none-eabihf/release/$2"
     "$objcopy" -O ihex "$elf" "firmware/$3.hex"

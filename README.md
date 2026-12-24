@@ -14,8 +14,8 @@ The left half can also connect to a host directly over BLE (5 profiles) or USB.
 
 ## What's where
 
-- `keyboard/src/keymap.rs`: keymap, tap-hold profiles, combos (same layers as the ZMK keymap: BASE, PAD,
-  NUM, NAV, GAME).
+- `keyboard/src/keymap.rs`: keymap, tap-hold profiles, combos (the ZMK keymap's layers, GAME moved up: BASE,
+  GAME, PAD, NUM, NAV; 5-9 empty for Vial).
 - `keyboard/src/central.rs`: left half, written with RMK's Rust API.
 - `keyboard/src/peripheral.rs` + `keyboard/keyboard.toml`: right half, generated from the TOML.
 - `keyboard/src/trackpad.rs`: Cirque Pinnacle driver and the gesture logic from `zmk-input-gestures`
