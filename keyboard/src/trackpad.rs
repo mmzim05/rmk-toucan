@@ -10,6 +10,9 @@
 //! Outputs, all forwarded to the central by RMK's split peripheral:
 //! - `PointingEvent` with REL X/Y, while the finger moves and while the
 //!   cursor glides after a fast lift.
+//! - For a finger circling along the pad's edge (see the `edge-ring` crate),
+//!   `PointingEvent` with REL V to scroll, or arrow keys that move the
+//!   playhead on the RESOLVE layer.
 //! - `KeyboardEvent` for the touch key at local (3, 3) = keymap (3, 9),
 //!   pressed while a finger rests on the pad.
 //!
@@ -18,6 +21,7 @@
 //! The central sends both the layer and the sleep state over the split link.
 
 use defmt::{error, info, warn};
+use edge_ring::{EdgeRing, Motion};
 use embassy_time::{Duration, Instant, Timer};
 use embedded_hal::digital::OutputPin;
 use embedded_hal_async::digital::Wait;
@@ -28,6 +32,7 @@ use rmk::event::{
     Axis, AxisEvent, AxisValType, EventSubscriber, KeyboardEvent, LayerChangeEvent, PointingEvent, SleepStateEvent,
     SubscribableEvent, publish_event_async,
 };
+use rmk::types::keycode::HidKeyCode;
 
 // --- Gesture tuning, from `periph_gesture` in toucan_right.overlay. The pad
 // samples at its 100 Hz default.
@@ -87,6 +92,11 @@ const SWIPE_RELEASE_AFTER: Duration = Duration::from_millis(180);
 const Z_TOUCH_START: u8 = 35;
 const Z_TOUCH_KEEP: u8 = 30;
 
+/// Edge ring motion per wheel step. The left half's pointing processor divides
+/// it by RMK's default `device_scroll` divisor, 8, so one ring step is one
+/// wheel step. The ring's size and steps per turn are in the `edge-ring` crate.
+const RING_SCROLL_STEP: i32 = 8;
+
 /// Touch key position in the right half's own matrix.
 const TOUCH_KEY_ROW: u8 = 3;
 const TOUCH_KEY_COL: u8 = 3;
@@ -95,11 +105,14 @@ const POINTING_DEVICE_ID: u8 = 0;
 
 // Layer indices, from the keymap in keymap.rs. Entering GAME shuts the pad
 // down; BASE, RESOLVE and PAD (not reachable from GAME) turn it back on. NUM
-// and NAV are held on top of any of them, so they leave it as it is.
+// and NAV are held on top of any of them, so they leave it as it is. The edge
+// ring depends on the layer too, see `RingUse::on_layer`.
 const BASE_LAYER: u8 = 0;
 const GAME_LAYER: u8 = 1;
 const RESOLVE_LAYER: u8 = 2;
 const PAD_LAYER: u8 = 7;
+const NUM_LAYER: u8 = 8;
+const NAV_LAYER: u8 = 9;
 
 // --- Pinnacle registers ---
 
@@ -303,6 +316,31 @@ enum Power {
     Shutdown,
 }
 
+/// What circling along the pad's edge does
+#[derive(Clone, Copy, PartialEq)]
+enum RingUse {
+    /// Mouse wheel, clockwise scrolls down
+    Scroll,
+    /// Right and Left arrow, one frame each in DaVinci Resolve, clockwise
+    /// goes forward
+    Playhead,
+    /// No ring: the edge is like the middle
+    Off,
+}
+
+impl RingUse {
+    /// The use after a change to `layer`
+    fn on_layer(self, layer: u8) -> Self {
+        match layer {
+            RESOLVE_LAYER => Self::Playhead,
+            // The whole pad scrolls there (pointing_mode.rs)
+            NAV_LAYER => Self::Off,
+            NUM_LAYER => self,
+            _ => Self::Scroll,
+        }
+    }
+}
+
 enum Sample {
     /// Finger down at this scaled position, with touch strength Z
     Touch(i32, i32, u8),
@@ -363,6 +401,7 @@ impl<S: SpiBus, CS: OutputPin, DR: Wait> Runnable for Trackpad<S, CS, DR> {
             let event = match select3(pad, layer_sub.next_event(), sleep_sub.next_event()).await {
                 Either3::First(event) => event,
                 Either3::Second(LayerChangeEvent(layer)) => {
+                    self.gesture.ring_use = self.gesture.ring_use.on_layer(layer);
                     match layer {
                         GAME_LAYER => in_game = true,
                         BASE_LAYER | RESOLVE_LAYER | PAD_LAYER => in_game = false,
@@ -440,6 +479,8 @@ struct Gesture {
     release_at: Option<Instant>,
     touch_end_at: Option<Instant>,
     glide_at: Option<Instant>,
+    ring: EdgeRing,
+    ring_use: RingUse,
 }
 
 impl Gesture {
@@ -461,6 +502,8 @@ impl Gesture {
             release_at: None,
             touch_end_at: None,
             glide_at: None,
+            ring: EdgeRing::new(),
+            ring_use: RingUse::Scroll,
         }
     }
 
@@ -477,6 +520,7 @@ impl Gesture {
             self.motion_accum_q8 = (0, 0);
             self.peak_step = 0;
             self.has_prev = false;
+            self.ring.start_touch();
             // A new touch before a held-back release: release now, so the
             // press below starts a fresh tap or hold
             if self.release_at.take().is_some() {
@@ -485,7 +529,7 @@ impl Gesture {
             self.last_sample_ms = now.as_millis();
         }
 
-        let (mut dx, mut dy) = if self.has_prev {
+        let (dx, dy) = if self.has_prev {
             let (dx, dy) = (x - self.prev.0, y - self.prev.1);
             let longest = dx.abs().max(dy.abs());
             if longest > MAX_DELTA {
@@ -500,6 +544,34 @@ impl Gesture {
         self.has_prev = true;
         self.peak_step = self.peak_step.max(dx.abs().max(dy.abs()));
 
+        if self.ring_use == RingUse::Off {
+            self.ring.force_mouse();
+        }
+        let now_ms = now.as_millis();
+        let dt = now_ms.saturating_sub(self.last_sample_ms).max(1) as u32;
+        self.last_sample_ms = now_ms;
+        match self.ring.on_sample(x, y) {
+            Motion::Mouse => self.move_cursor(dx, dy, dt).await,
+            Motion::Undecided | Motion::Ring(0) => {}
+            Motion::Ring(steps) => {
+                // However slow, this touch was not a tap
+                self.peak_step = self.peak_step.max(TAP_MAX_STEP + 1);
+                publish_ring_steps(self.ring_use, steps).await;
+            }
+        }
+
+        if !self.touching {
+            self.confirm_count += 1;
+            if self.confirm_count >= TOUCH_CONFIRM_SAMPLES {
+                self.touching = true;
+                self.pressed_at = now;
+                publish_event_async(KeyboardEvent::key(TOUCH_KEY_ROW, TOUCH_KEY_COL, true)).await;
+            }
+        }
+    }
+
+    /// Moves the cursor by one step in pad units, `dt` ms after the last one
+    async fn move_cursor(&mut self, dx: i32, dy: i32, dt: u32) {
         // Rotate, then apply the expo gain, in Q8
         let rx = dx * ROTATE_COS_Q8 - dy * ROTATE_SIN_Q8;
         let ry = dx * ROTATE_SIN_Q8 + dy * ROTATE_COS_Q8;
@@ -510,13 +582,10 @@ impl Gesture {
         let (ax, ay) = &mut self.motion_accum_q8;
         *ax += qx;
         *ay += qy;
-        (dx, dy) = (*ax >> 8, *ay >> 8);
+        let (dx, dy) = (*ax >> 8, *ay >> 8);
         *ax -= dx << 8;
         *ay -= dy << 8;
 
-        let now_ms = now.as_millis();
-        let dt = now_ms.saturating_sub(self.last_sample_ms).max(1) as u32;
-        self.last_sample_ms = now_ms;
         // The glide continues at the speed the cursor moved, expo included
         self.window[self.window_head] = (qx, qy, dt);
         self.window_head = (self.window_head + 1) % VEL_WINDOW;
@@ -524,15 +593,6 @@ impl Gesture {
 
         if dx != 0 || dy != 0 {
             publish_motion(dx, dy).await;
-        }
-
-        if !self.touching {
-            self.confirm_count += 1;
-            if self.confirm_count >= TOUCH_CONFIRM_SAMPLES {
-                self.touching = true;
-                self.pressed_at = now;
-                publish_event_async(KeyboardEvent::key(TOUCH_KEY_ROW, TOUCH_KEY_COL, true)).await;
-            }
         }
     }
 
@@ -634,14 +694,35 @@ fn expo_gain_q8(len_q8: i32) -> i32 {
 }
 
 async fn publish_motion(dx: i32, dy: i32) {
-    let axis = |axis, value: i32| AxisEvent {
+    publish_axes([(Axis::X, dx), (Axis::Y, dy), (Axis::Z, 0)]).await;
+}
+
+/// Sends edge ring steps to the central, clockwise positive
+async fn publish_ring_steps(ring_use: RingUse, steps: i32) {
+    match ring_use {
+        RingUse::Scroll => {
+            publish_axes([(Axis::H, 0), (Axis::V, steps * RING_SCROLL_STEP), (Axis::Z, 0)]).await;
+        }
+        RingUse::Playhead => {
+            let arrow = if steps > 0 { HidKeyCode::Right } else { HidKeyCode::Left };
+            for _ in 0..steps.abs() {
+                publish_event_async(KeyboardEvent::keycode(arrow, true)).await;
+                publish_event_async(KeyboardEvent::keycode(arrow, false)).await;
+            }
+        }
+        RingUse::Off => {}
+    }
+}
+
+async fn publish_axes(axes: [(Axis, i32); 3]) {
+    let axes = axes.map(|(axis, value)| AxisEvent {
         typ: AxisValType::Rel,
         axis,
         value: value.clamp(i16::MIN as i32, i16::MAX as i32) as i16,
-    };
+    });
     publish_event_async(PointingEvent {
         device_id: POINTING_DEVICE_ID,
-        axes: [axis(Axis::X, dx), axis(Axis::Y, dy), axis(Axis::Z, 0)],
+        axes,
     })
     .await;
 }

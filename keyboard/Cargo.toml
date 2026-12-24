@@ -63,6 +63,7 @@ static_cell = "2"
 embedded-hal = "1.0"
 embedded-hal-async = "1.0"
 embedded-graphics = "0.8"
+edge-ring = { path = "../edge-ring" }
 
 [build-dependencies]
 const-gen = "1.6"
