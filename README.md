@@ -21,6 +21,8 @@ The left half can also connect to a host directly over BLE (5 profiles) or USB.
 - `keyboard/src/peripheral.rs` + `keyboard/keyboard.toml`: right half, generated from the TOML.
 - `keyboard/src/trackpad.rs`: Cirque Pinnacle driver and the gesture logic from `zmk-input-gestures`
   (touch key, 30° rotation, inertial glide). Tuning constants are at the top of the file.
+- `edge-ring/`: tells ring touches from mouse touches and turns circling into steps. Its tests run on the host:
+  `cd edge-ring && cargo test`.
 - `keyboard/src/pointing_mode.rs`: trackpad per layer: cursor at 75% speed, scroll on NAV, off on GAME.
 - `keyboard/src/display.rs`: Sharp memory-LCD driver and the status screen (left battery, right battery,
   active layer).
@@ -76,6 +78,21 @@ Edit page, so they need the "DaVinci Resolve" keyboard preset and a US layout.
 The outer left column and the thumbs stay as on BASE: Space plays, Backspace deletes and leaves a gap, Delete
 ripple deletes, and Shift with Undo is Redo. NUM and NAV work as usual. Hold Escape for PAD: unlike on BASE,
 a finger on the trackpad does not switch to it, so the editing keys keep working.
+
+## Trackpad edge ring
+
+Put a finger on the outer edge of the trackpad and circle along it, clockwise to go forward. 24 steps make one turn.
+
+| Layer | Circling along the edge |
+| --- | --- |
+| BASE, PAD, 3-6 | Mouse wheel, clockwise scrolls down |
+| RESOLVE | Playhead: Right or Left arrow, one frame per step. Hold Escape (PAD) to scroll instead |
+| NUM | Same as the layer below it |
+| NAV | No ring, the whole pad scrolls |
+| GAME | Pad off |
+
+A touch that starts in the middle stays a mouse when it reaches the edge, and one that starts on the edge and moves
+inward is a mouse too. The ring width and steps per turn are constants at the top of `edge-ring/src/lib.rs`.
 
 ## Live keymap edits
 
