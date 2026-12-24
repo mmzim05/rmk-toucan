@@ -20,7 +20,7 @@ ZMK-era tuning history). README covers layout of the repo, building and pairing.
   debounce, sleep timeout). Pins/offsets in `[split.central]` are informational and must match
   `central.rs`.
 - Layer indices are repeated outside the keymap: `pointing_mode.rs` (NAV, GAME), `trackpad.rs` (BASE, GAME,
-  PAD; the right half has no keymap) and `LAYER_NAMES` in `display.rs`. Update all of them when layers move.
+  RESOLVE, PAD; the right half has no keymap) and `LAYER_NAMES` in `display.rs`. Update all of them when layers move.
 - Layers used by other layers (PAD, NUM, NAV) stay at the last indices: the highest active layer wins, so a
   layer key only works towards a higher index. New layers go into the empty slots before PAD.
 - Extra event subscribers must be declared: the pointing-mode controller and the trackpad (GAME shutdown, sleep

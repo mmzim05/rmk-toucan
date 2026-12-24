@@ -39,11 +39,17 @@ pub fn behavior_config() -> BehaviorConfig {
     // ZMK combos GAME (positions 3 13 14 16) and TYPE (positions 19-22)
     config.combo.combos[0] = Some(Combo::new(ComboConfig::new([k!(D), k!(N), k!(R), k!(S)], to!(1), None)));
     config.combo.combos[1] = Some(Combo::new(ComboConfig::new([k!(A), k!(H), k!(E), k!(I)], to!(0), None)));
+    // RESOLVE: GAME's shape mirrored to the right hand
+    config.combo.combos[2] = Some(Combo::new(ComboConfig::new([k!(O), k!(H), k!(E), k!(I)], to!(2), None)));
     config
 }
 
 const NO: KeyAction = a!(No);
 const __: KeyAction = a!(Transparent);
+const CTRL_SHIFT: Mods = Mods::new_from(false, false, false, true, true);
+/// `wm!(I, PLAIN)` sends the same as `k!(I)`, but is a different action, so the
+/// combos don't match it and hold the key back for their timeout.
+const PLAIN: Mods = Mods::new();
 const EMPTY: [[KeyAction; COL]; ROW] = [[__; COL]; ROW];
 
 #[rustfmt::skip]
@@ -63,8 +69,24 @@ pub const fn default_keymap() -> [[[KeyAction; COL]; ROW]; NUM_LAYER] {
             [k!(LAlt), k!(X), k!(Q), k!(M), k!(W), k!(Z), k!(K), k!(F), k!(Quote), k!(Semicolon), k!(Dot), k!(Slash)],
             [NO, NO, NO, k!(LShift), k!(Space), k!(Tab), lt!(9, Enter), lt!(8, Space), k!(Tab), NO, NO, NO],
         ],
-        // 2-6: empty, for Vial
-        EMPTY,
+        // RESOLVE: DaVinci Resolve's default shortcuts, for the Edit page.
+        // Left: source/timeline viewer, in, out, ripple trim start/end to
+        // playhead; split, J, K, L, snapping; selection, trim, blade, left
+        // mouse button (drags), undo.
+        // Right: insert, overwrite, replace, place on top, append, back to
+        // BASE; arrows, Home and End as on NAV; mouse buttons as on PAD,
+        // nudge left/right, marker.
+        // The outer left column and the thumbs are BASE's: Backspace deletes
+        // and leaves a gap, Delete ripple deletes, Space plays.
+        // Holding the touch key does nothing here (PAD on BASE), so a finger on
+        // the trackpad doesn't change the keys.
+        [
+            [__, k!(Q), wm!(I, PLAIN), wm!(O, PLAIN), wm!(LeftBracket, CTRL_SHIFT), wm!(RightBracket, CTRL_SHIFT), k!(F9), k!(F10), k!(F11), k!(F12), shifted!(F12), to!(0)],
+            [__, wm!(Backslash, Mods::LCTRL), k!(J), k!(K), k!(L), wm!(N, PLAIN), k!(Left), k!(Down), k!(Up), k!(Right), k!(Home), k!(End)],
+            [__, wm!(A, PLAIN), k!(T), k!(B), k!(MouseBtn1), wm!(Z, Mods::LCTRL), k!(MouseBtn1), k!(MouseBtn2), k!(MouseBtn3), k!(Comma), k!(Dot), k!(M)],
+            [NO, NO, NO, __, __, __, __, __, __, thp!(MouseBtn1, No, TP), NO, NO],
+        ],
+        // 3-6: empty, for Vial
         EMPTY,
         EMPTY,
         EMPTY,

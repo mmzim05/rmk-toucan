@@ -139,7 +139,7 @@ impl<S, CS> DrawTarget for SharpLcd<S, CS> {
 }
 
 /// Layer names, by keymap index. The empty layers show their number.
-const LAYER_NAMES: [&str; NUM_LAYER] = ["BASE", "GAME", "2", "3", "4", "5", "6", "PAD", "NUM", "NAV"];
+const LAYER_NAMES: [&str; NUM_LAYER] = ["BASE", "GAME", "RESOLVE", "3", "4", "5", "6", "PAD", "NUM", "NAV"];
 
 /// Left and right battery side by side on top, the active layer below.
 #[derive(Default)]

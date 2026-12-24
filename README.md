@@ -15,7 +15,7 @@ The left half can also connect to a host directly over BLE (5 profiles) or USB.
 ## What's where
 
 - `keyboard/src/keymap.rs`: keymap, tap-hold profiles, combos (converted from the ZMK keymap): 0 BASE, 1 GAME,
-  2-6 empty for Vial, 7 PAD, 8 NUM, 9 NAV. Layers that other layers use come last, because a held layer
+  2 RESOLVE, 3-6 empty for Vial, 7 PAD, 8 NUM, 9 NAV. Layers that other layers use come last, because a held layer
   only covers the layers below it.
 - `keyboard/src/central.rs`: left half, written with RMK's Rust API.
 - `keyboard/src/peripheral.rs` + `keyboard/keyboard.toml`: right half, generated from the TOML.
@@ -54,6 +54,28 @@ cargo install cargo-hex-to-uf2
 RMK uses the flash region where the XIAO's bootloader keeps its SoftDevice. To go back to ZMK, build ZMK
 without the SoftDevice reservation (`board: xiao_ble//zmk`), see
 [RMK's FAQ](https://github.com/rmk-rs/rmk/blob/main/docs/docs/main/docs/getting_started/faq.md).
+
+## DaVinci Resolve layer
+
+Press O, H, E and I together on BASE or GAME (the GAME combo's shape, mirrored to the right hand) to switch to
+RESOLVE, and the top right corner key to go back to BASE. The keys send Resolve's default shortcuts for the
+Edit page, so they need the "DaVinci Resolve" keyboard preset and a US layout.
+
+| Left hand | pinky | ring | middle | index | inner |
+| --- | --- | --- | --- | --- | --- |
+| Top | Source/timeline viewer (Q) | In (I) | Out (O) | Ripple trim start (Ctrl+Shift+[) | Ripple trim end (Ctrl+Shift+]) |
+| Home | Split (Ctrl+\\) | J | K | L | Snapping (N) |
+| Bottom | Selection (A) | Trim (T) | Blade (B) | Left mouse button | Undo (Ctrl+Z) |
+
+| Right hand | inner | index | middle | ring | pinky | outer |
+| --- | --- | --- | --- | --- | --- | --- |
+| Top | Insert (F9) | Overwrite (F10) | Replace (F11) | Place on top (F12) | Append (Shift+F12) | Back to BASE |
+| Home | Left | Down | Up | Right | Home | End |
+| Bottom | Left click | Right click | Middle click | Nudge left (,) | Nudge right (.) | Marker (M) |
+
+The outer left column and the thumbs stay as on BASE: Space plays, Backspace deletes and leaves a gap, Delete
+ripple deletes, and Shift with Undo is Redo. NUM and NAV work as usual. Hold Escape for PAD: unlike on BASE,
+a finger on the trackpad does not switch to it, so the editing keys keep working.
 
 ## Live keymap edits
 

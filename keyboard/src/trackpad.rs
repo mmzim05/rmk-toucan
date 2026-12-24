@@ -94,10 +94,11 @@ const TOUCH_KEY_COL: u8 = 3;
 const POINTING_DEVICE_ID: u8 = 0;
 
 // Layer indices, from the keymap in keymap.rs. Entering GAME shuts the pad
-// down; BASE and PAD (only reachable from BASE) turn it back on. NUM and NAV
-// are held on top of either, so they leave it as it is.
+// down; BASE, RESOLVE and PAD (not reachable from GAME) turn it back on. NUM
+// and NAV are held on top of any of them, so they leave it as it is.
 const BASE_LAYER: u8 = 0;
 const GAME_LAYER: u8 = 1;
+const RESOLVE_LAYER: u8 = 2;
 const PAD_LAYER: u8 = 7;
 
 // --- Pinnacle registers ---
@@ -364,7 +365,7 @@ impl<S: SpiBus, CS: OutputPin, DR: Wait> Runnable for Trackpad<S, CS, DR> {
                 Either3::Second(LayerChangeEvent(layer)) => {
                     match layer {
                         GAME_LAYER => in_game = true,
-                        BASE_LAYER | PAD_LAYER => in_game = false,
+                        BASE_LAYER | RESOLVE_LAYER | PAD_LAYER => in_game = false,
                         _ => {}
                     }
                     continue;
