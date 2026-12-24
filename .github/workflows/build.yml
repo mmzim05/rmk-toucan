@@ -23,6 +23,11 @@ jobs:
           key: cargo-${{ hashFiles('keyboard/Cargo.lock', 'dongle/Cargo.lock') }}
       - name: Install cargo-hex-to-uf2
         run: command -v cargo-hex-to-uf2 || cargo install cargo-hex-to-uf2
+      # The runner has several clang versions. bindgen loads the newest libclang
+      # but uses the headers of the `clang` in PATH, and mixing the two leaves
+      # <stdint.h> empty. Use the libclang of that same `clang`.
+      - name: Select libclang
+        run: echo "LIBCLANG_PATH=$(realpath "$(clang -print-resource-dir)/../..")" >> "$GITHUB_ENV"
       - name: Build
         run: ./build.sh
       - uses: actions/upload-artifact@v4
