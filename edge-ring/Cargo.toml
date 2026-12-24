@@ -1,0 +1,10 @@
+[package]
+name = "edge-ring"
+version = "0.1.0"
+description = "Zone and rotation tracking for the Toucan trackpad's edge ring"
+edition = "2024"
+license = "MIT"
+
+# Apart from the firmware crate so its tests run on the host: `cargo test` here.
+[dependencies]
+libm = "0.2"
